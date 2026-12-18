@@ -21,6 +21,21 @@ try {
 using System;
 using System.Runtime.InteropServices;
 public static class RevitEnWin32 {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GUITHREADINFO {
+        public uint cbSize, flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public RECT rcCaret;
+    }
+    [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint idThread, ref GUITHREADINFO info);
+    public static IntPtr FocusWindow(uint threadId, IntPtr fallback) {
+        GUITHREADINFO info = new GUITHREADINFO();
+        info.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+        return GetGUIThreadInfo(threadId, ref info) && info.hwndFocus != IntPtr.Zero
+            ? info.hwndFocus : fallback;
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
     [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint threadId);
@@ -48,15 +63,27 @@ public static class RevitEnWin32 {
             if ($thread -ne 0 -and $pidValue -ne 0) {
                 $process = Get-Process -Id $pidValue -ErrorAction SilentlyContinue
                 if ($process -and $process.ProcessName -ieq 'Revit') {
-                    $activeLanguageId = [RevitEnWin32]::GetKeyboardLayout($thread).ToInt64() -band 0xffff
+                    $focus = [RevitEnWin32]::FocusWindow($thread, $hwnd)
+                    [uint32]$focusPid = 0
+                    $focusThread = [RevitEnWin32]::GetWindowThreadProcessId($focus, [ref]$focusPid)
+                    if ($focusPid -ne $pidValue -or $focusThread -eq 0) {
+                        $focus = $hwnd
+                        $focusThread = $thread
+                    }
+                    $activeLanguageId = [RevitEnWin32]::GetKeyboardLayout($focusThread).ToInt64() -band 0xffff
                     if ($activeLanguageId -ne 0x0409) {
                         # WM_INPUTLANGCHANGEREQUEST; asynchronous; no keystrokes simulated.
-                        [void][RevitEnWin32]::PostMessage($hwnd, 0x0050, [IntPtr]::Zero, $english)
+                        if ([RevitEnWin32]::GetForegroundWindow() -eq $hwnd) {
+                            [void][RevitEnWin32]::PostMessage($focus, 0x0050, [IntPtr]::Zero, $english)
+                            if ($focus -ne $hwnd) {
+                                [void][RevitEnWin32]::PostMessage($hwnd, 0x0050, [IntPtr]::Zero, $english)
+                            }
+                        }
                     }
                 }
             }
         }
-        if ($stopEvent.WaitOne(100)) { break }
+        if ($stopEvent.WaitOne(40)) { break }
     }
 }
 finally {
