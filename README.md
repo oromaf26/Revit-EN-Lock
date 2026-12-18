@@ -4,7 +4,7 @@ A standalone Windows utility that automatically switches the keyboard input layo
 
 ## Usage
 
-1. Download **all three program files** (`Revit_English.bat`, `Revit-EN-Lock.ps1`, `Stop_Revit_English.bat`) and `Stop_Revit_English.ps1` into the **same folder**.
+1. Download **all four program files** (`Revit_English.bat`, `Revit-EN-Lock.ps1`, `Stop_Revit_English.bat`) and `Stop_Revit_English.ps1` into the **same folder**.
 2. Double-click **Revit_English.bat** to start in the background.
 3. When Revit is active, the script requests the EN-US keyboard layout if another layout is selected. Other applications are unaffected.
 4. Stop it by holding **Ctrl + Alt + E + G** simultaneously, or double-click **Stop_Revit_English.bat**.
@@ -17,7 +17,7 @@ To start at Windows login, create a shortcut to `Revit_English.bat` inside `Win 
 ## Implementation notes
 
 - Uses Win32 `GetForegroundWindow`, `GetWindowThreadProcessId`, `GetKeyboardLayout`, `LoadKeyboardLayout`, and `PostMessage(WM_INPUTLANGCHANGEREQUEST)`.
-- Polls approximately every 100 ms.
+- Polls approximately every 40 ms and targets the focused control via GetGUIThreadInfo, including Revit dialog input fields. Polling is not an absolute input lock; a brief interval or a rejected Windows layout request can still allow non-English input.
 - Only targets the process named `Revit.exe`; it does not modify the registry, install hooks or change permanent Windows language settings.
 - EN-US should be available in Windows input languages. Windows/Revit can reject a layout change in some UI contexts.
 - The hotkey is detected by polling; it is **not swallowed** and may also reach the foreground application.
